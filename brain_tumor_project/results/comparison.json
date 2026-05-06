@@ -1,0 +1,16 @@
+{
+  "cnn": {
+    "training_time": 51.829620361328125,
+    "total_params": 456385,
+    "accuracy": 0.5,
+    "f1_score": 0.6666666666666666,
+    "roc_auc": 0.876528
+  },
+  "transfer": {
+    "training_time": 300,
+    "total_params": 2422081,
+    "accuracy": 0.685,
+    "f1_score": 0.5454545454545454,
+    "roc_auc": 0.972868
+  }
+}
