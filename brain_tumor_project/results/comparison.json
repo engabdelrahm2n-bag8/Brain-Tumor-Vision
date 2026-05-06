@@ -1,16 +1,20 @@
 {
   "cnn": {
     "training_time": 51.829620361328125,
-    "total_params": 456385,
-    "accuracy": 0.5,
-    "f1_score": 0.6666666666666666,
-    "roc_auc": 0.876528
+    "total_params": 489153,
+    "accuracy": 0.7472222222222222,
+    "f1_score": 0.7917620137299771,
+    "roc_auc": 0.872746913580247,
+    "best_val_acc": 0.5,
+    "threshold": 0.94
   },
   "transfer": {
-    "training_time": 300,
+    "training_time": 210,
     "total_params": 2422081,
-    "accuracy": 0.685,
-    "f1_score": 0.5454545454545454,
-    "roc_auc": 0.972868
+    "accuracy": 0.8907407407407407,
+    "f1_score": 0.8822355289421158,
+    "roc_auc": 0.977764060356653,
+    "best_val_acc": 0.95,
+    "threshold": 0.05
   }
 }

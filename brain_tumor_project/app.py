@@ -34,46 +34,67 @@ def load_model(name):
     return tf.keras.models.load_model(path)
 
 
+@st.cache_data(show_spinner=False)
+def load_thresholds():
+    path = os.path.join(RESULTS_DIR, "thresholds.json")
+    if os.path.exists(path):
+        with open(path) as f:
+            return json.load(f)
+    return {"cnn": 0.5, "transfer": 0.5}
+
+
 def preprocess_image(pil_img):
     img = pil_img.convert("RGB").resize(IMG_SIZE)
     arr = np.array(img, dtype=np.float32) / 255.0
     return np.expand_dims(arr, axis=0), np.array(img)
 
 
-def get_last_conv_layer(model):
-    import tensorflow as tf
-    for layer in reversed(model.layers):
-        if isinstance(layer, tf.keras.layers.Conv2D):
-            return layer.name
-    for layer in reversed(model.layers):
-        if hasattr(layer, "layers"):
-            for sub in reversed(layer.layers):
-                if isinstance(sub, tf.keras.layers.Conv2D):
-                    return layer.name
-    return None
-
-
 def compute_gradcam(model, img_input):
     import tensorflow as tf
-    last_conv = get_last_conv_layer(model)
+    # For CNN: find direct Conv2D layer
+    last_conv = None
+    for layer in reversed(model.layers):
+        if isinstance(layer, tf.keras.layers.Conv2D):
+            last_conv = layer
+            break
     if last_conv is None:
         return None
 
     try:
         grad_model = tf.keras.Model(
             inputs=model.inputs,
-            outputs=[model.get_layer(last_conv).output, model.output],
+            outputs=[last_conv.output, model.output],
         )
+        img_tf = tf.constant(img_input)
         with tf.GradientTape() as tape:
-            conv_out, preds = grad_model(img_input)
+            tape.watch(img_tf)
+            conv_out, preds = grad_model(img_tf, training=False)
+            tape.watch(conv_out)
             class_channel = preds[:, 0]
         grads = tape.gradient(class_channel, conv_out)
         pooled = tf.reduce_mean(grads, axis=(0, 1, 2))
-        conv_out = conv_out[0]
-        heatmap = conv_out @ pooled[..., tf.newaxis]
+        heatmap = conv_out[0] @ pooled[..., tf.newaxis]
         heatmap = tf.squeeze(heatmap)
-        heatmap = tf.maximum(heatmap, 0) / (tf.math.reduce_max(heatmap) + 1e-8)
+        heatmap = tf.maximum(heatmap, 0)
+        heatmap = heatmap / (tf.math.reduce_max(heatmap) + 1e-8)
         return heatmap.numpy()
+    except Exception:
+        return None
+
+
+def compute_saliency(model, img_input):
+    """Gradient saliency map — works for models with submodels (MobileNetV2)."""
+    import tensorflow as tf
+    try:
+        img_var = tf.Variable(img_input, dtype=tf.float32)
+        with tf.GradientTape() as tape:
+            tape.watch(img_var)
+            preds = model(img_var, training=False)
+            class_channel = preds[:, 0]
+        grads = tape.gradient(class_channel, img_var)
+        sal = tf.reduce_max(tf.abs(grads[0]), axis=-1).numpy()
+        sal = (sal - sal.min()) / (sal.max() - sal.min() + 1e-8)
+        return sal
     except Exception:
         return None
 
@@ -135,6 +156,7 @@ if page == "🔬 Predict":
     if uploaded:
         pil_img = Image.open(uploaded)
         img_input, img_arr = preprocess_image(pil_img)
+        thresholds = load_thresholds()
 
         st.markdown("---")
         col1, col2 = st.columns(2)
@@ -154,34 +176,39 @@ if page == "🔬 Predict":
                     )
                     st.image(pil_img, caption="Uploaded MRI", use_container_width=True)
                 else:
+                    thresh = thresholds.get(model_key, 0.5)
                     prob = float(model.predict(img_input, verbose=0)[0][0])
-                    label = "🔴 Tumor Detected" if prob >= 0.5 else "🟢 No Tumor Detected"
-                    confidence = prob if prob >= 0.5 else 1 - prob
+                    is_tumor = prob >= thresh
+                    label = "🔴 Tumor Detected" if is_tumor else "🟢 No Tumor Detected"
+                    confidence = prob if is_tumor else 1 - prob
 
                     st.metric("Prediction", label)
                     st.metric("Confidence", f"{confidence * 100:.1f}%")
 
-                    prob_bar_col = st.columns(1)[0]
-                    with prob_bar_col:
-                        st.markdown("**Tumor Probability:**")
-                        st.progress(float(prob))
-                        st.caption(f"{prob:.4f}")
+                    st.markdown("**Tumor Probability:**")
+                    st.progress(float(prob))
+                    st.caption(f"Raw score: {prob:.4f} | Threshold: {thresh:.2f}")
 
-                    heatmap = compute_gradcam(model, img_input)
-                    if heatmap is not None:
-                        overlay = overlay_heatmap(img_arr, heatmap)
-                        tab1, tab2, tab3 = st.tabs(["Original", "Grad-CAM", "Overlay"])
+                    # Grad-CAM for CNN, saliency for Transfer
+                    if model_key == "cnn":
+                        vis = compute_gradcam(model, img_input)
+                        vis_title = "Grad-CAM"
+                    else:
+                        vis = compute_saliency(model, img_input)
+                        vis_title = "Saliency Map"
+
+                    if vis is not None:
+                        hm_uint = np.uint8(255 * vis)
+                        jet_fn = cm.get_cmap("jet")
+                        jet_colors = jet_fn(np.arange(256))[:, :3]
+                        jet_hm = np.uint8(jet_colors[hm_uint] * 255)
+                        jet_img = np.array(Image.fromarray(jet_hm).resize(IMG_SIZE))
+                        overlay = np.clip(jet_img * 0.45 + img_arr * 0.55, 0, 255).astype(np.uint8)
+                        tab1, tab2, tab3 = st.tabs(["Original", vis_title, "Overlay"])
                         with tab1:
                             st.image(img_arr, caption="Original MRI", use_container_width=True)
                         with tab2:
-                            heatmap_disp = np.uint8(255 * heatmap)
-                            jet = cm.get_cmap("jet")
-                            jet_colors = jet(np.arange(256))[:, :3]
-                            jet_hm = np.uint8(jet_colors[heatmap_disp] * 255)
-                            st.image(
-                                Image.fromarray(jet_hm).resize(IMG_SIZE),
-                                caption="Activation Heatmap", use_container_width=True
-                            )
+                            st.image(jet_hm, caption=vis_title, use_container_width=True)
                         with tab3:
                             st.image(overlay, caption="Grad-CAM Overlay", use_container_width=True)
                     else:
@@ -242,9 +269,11 @@ elif page == "📊 Model Results":
                 label = "CNN" if name == "cnn" else "MobileNetV2"
                 rows.append({
                     "Model": label,
-                    "Best Val Acc": f"{info['best_val_acc']:.4f}",
-                    "Training Time (s)": f"{info['training_time']:.1f}",
-                    "Parameters": f"{info['total_params']:,}",
+                    "Test Accuracy": f"{info.get('accuracy', 0):.4f}",
+                    "F1 Score": f"{info.get('f1_score', 0):.4f}",
+                    "ROC AUC": f"{info.get('roc_auc', 0):.4f}",
+                    "Training Time (s)": f"{info.get('training_time', 0):.1f}",
+                    "Parameters": f"{info.get('total_params', 0):,}",
                 })
             st.dataframe(pd.DataFrame(rows), use_container_width=True)
 

@@ -9,7 +9,7 @@ MODELS_DIR = os.path.join(_PROJECT_ROOT, "models")
 RESULTS_DIR = os.path.join(_PROJECT_ROOT, "results")
 GRADCAM_DIR = os.path.join(_PROJECT_ROOT, "gradcam")
 
-IMG_SIZE = (128, 128)
+IMG_SIZE = (64, 64)
 BATCH_SIZE = 64
 EPOCHS = 10
 LEARNING_RATE = 1e-3

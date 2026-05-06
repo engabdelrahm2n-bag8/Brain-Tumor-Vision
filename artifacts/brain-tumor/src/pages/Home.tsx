@@ -204,7 +204,7 @@ export default function Home() {
           <div className="flex flex-wrap gap-3 justify-center pt-2">
             {[
               ["14,400", "MRI Images"],
-              ["224×224", "Input Size"],
+              ["64×64", "Input Size"],
               ["2", "Models"],
               ["Grad-CAM", "Explainability"],
             ].map(([val, lbl]) => (

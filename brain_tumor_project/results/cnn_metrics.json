@@ -1,8 +1,9 @@
 {
-  "accuracy": 0.5,
-  "precision": 0.5,
-  "recall": 1.0,
-  "f1_score": 0.6666666666666666,
-  "roc_auc": 0.876528,
-  "classification_report": "              precision    recall  f1-score   support\n\n    No Tumor       0.00      0.00      0.00       500\n       Tumor       0.50      1.00      0.67       500\n\n    accuracy                           0.50      1000\n   macro avg       0.25      0.50      0.33      1000\nweighted avg       0.25      0.50      0.33      1000\n"
+  "accuracy": 0.7472222222222222,
+  "precision": 0.6731517509727627,
+  "recall": 0.9611111111111111,
+  "f1_score": 0.7917620137299771,
+  "roc_auc": 0.872746913580247,
+  "threshold": 0.94,
+  "classification_report": "              precision    recall  f1-score   support\n\n    No Tumor       0.93      0.53      0.68       540\n       Tumor       0.67      0.96      0.79       540\n\n    accuracy                           0.75      1080\n   macro avg       0.80      0.75      0.74      1080\nweighted avg       0.80      0.75      0.74      1080\n"
 }
